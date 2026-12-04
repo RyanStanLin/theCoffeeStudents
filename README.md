@@ -30,6 +30,8 @@ dotnet run
 
 生产环境先执行上面的前端构建，再用 `dotnet publish -c Release` 生成包含 `wwwroot/` 的部署目录。由 HTTPS 反向代理将页面、静态资源和 API 转发到同一服务，并将请求体上限设为至少 514 MiB，给 512 MiB 批次的 multipart 封装留出空间。数据目录只授予应用运行账户访问权限。进程停止后可备份整个数据目录。
 
+本仓库的 Ryanl PaaS 配置、自动发布、首次登录和数据恢复步骤见 [生产部署手册](DEPLOYMENT.md)。
+
 ## 查询与照片
 
 | 方法 | 路径 | 用途 |
