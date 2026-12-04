@@ -17,6 +17,9 @@ permissions:
   contents: read
   id-token: write
   actions: read
+concurrency:
+  group: paas-${{ github.repository_id }}-release
+  cancel-in-progress: false
 jobs:
   operate:
     uses: Deploy-ryanl-in/personal-paas/.github/workflows/operate.yml@472a450fa4a7f8caca1b8b7c2b451eb7758dc442
