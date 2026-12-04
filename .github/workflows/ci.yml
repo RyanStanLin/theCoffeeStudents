@@ -1,0 +1,70 @@
+name: CI and deployment
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - name: Build the Linux production image
+        run: docker build --platform linux/amd64 --tag photoviewer:ci .
+      - name: Smoke test the restricted production container
+        shell: bash
+        run: |
+          deploy_key=$(openssl rand -hex 32)
+          memory=$(jq -r '.services.web.resources.memoryMiB' paas.json)
+          cpu=$(jq -r '.services.web.resources.cpu' paas.json)
+          pids=$(jq -r '.services.web.resources.pids' paas.json)
+          docker run -d --name photoviewer-ci --user 10001:10001 --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --memory "${memory}m" --memory-swap "${memory}m" \
+            --cpus "$cpu" --pids-limit "$pids" \
+            --tmpfs /tmp:rw,nosuid,nodev,noexec,size=32m,mode=1777 \
+            --tmpfs /run:rw,nosuid,nodev,noexec,size=8m,mode=1777 \
+            --mount type=volume,source=photoviewer-ci,target=/data \
+            -p 127.0.0.1:18080:8080 -e PHOTOVIEWER__ORIGIN=https://photoviewer.example \
+            -e "PHOTOVIEWER__DEPLOYKEY=$deploy_key" photoviewer:ci
+          base=http://127.0.0.1:18080
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 "$base/healthz" | jq -e '.status == "ok"'
+          curl -fsS "$base/" -o /tmp/photoviewer-ci.html
+          asset=$(sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' /tmp/photoviewer-ci.html)
+          test -n "$asset"
+          curl -fsS "$base$asset" -o /dev/null
+          curl -fsS "$base/admin" | cmp /tmp/photoviewer-ci.html -
+          curl -fsS "$base/api/admin/status" | jq -e '.registered == false'
+          curl -fsS "$base/api/people" | jq -e '.people == []'
+          curl -fsS -H 'Content-Type: application/json' --data "{\"deployKey\":\"$deploy_key\"}" \
+            "$base/api/admin/passkey/register/options" | jq -e '.publicKey.rp.id == "photoviewer.example"'
+          docker exec photoviewer-ci test -f /data/viewer.sqlite
+      - name: Show container logs after a failure
+        if: failure()
+        run: docker logs photoviewer-ci
+
+  invalidate_cache:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.is_template
+    permissions: {contents: read, actions: read, id-token: write}
+    uses: Deploy-ryanl-in/personal-paas/.github/workflows/operate.yml@472a450fa4a7f8caca1b8b7c2b451eb7758dc442
+    with:
+      deployment-url: https://deploy.ryanl.in
+      action: clear-route-cache
+
+  release:
+    needs: [test, invalidate_cache]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.is_template
+    permissions: {contents: read, packages: write, actions: read, id-token: write}
+    uses: Deploy-ryanl-in/personal-paas/.github/workflows/release.yml@472a450fa4a7f8caca1b8b7c2b451eb7758dc442
+    with:
+      deployment-url: https://deploy.ryanl.in
+      domain: ryanl.in
+      platform-repository: Deploy-ryanl-in/personal-paas
+      platform-sha: 472a450fa4a7f8caca1b8b7c2b451eb7758dc442
+    secrets:
+      PAAS_SECRETS: ${{ secrets.PAAS_SECRETS }}

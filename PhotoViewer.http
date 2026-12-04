@@ -1,0 +1,189 @@
+@base = http://localhost:5080
+@id = 1
+@deployKey = replace-with-local-deploy-key
+@passcode = example guest passcode
+@visitorToken = replace-with-unlock-token
+@adminCookie = replace-with-browser-admin-cookie
+@challengeId = replace-with-challenge-id
+
+### Health
+GET {{base}}/healthz
+
+### OpenAPI in Development
+GET {{base}}/openapi/v1.json
+
+### Visitor access state
+GET {{base}}/api/access/status
+
+### List with pagination
+GET {{base}}/api/people?limit=10
+
+### Search for 王
+GET {{base}}/api/people?q=%E7%8E%8B
+
+### Predict "an" for Ryan
+GET {{base}}/api/predict?q=Ry
+
+### Person by ID
+GET {{base}}/api/people/{{id}}
+
+### Original
+GET {{base}}/api/people/{{id}}/photo
+
+### Authenticated preview after enabling passcode
+GET {{base}}/api/people/{{id}}/photo/preview
+Authorization: Bearer {{visitorToken}}
+
+### Preview headers
+HEAD {{base}}/api/people/{{id}}/photo/preview
+
+### Original headers
+HEAD {{base}}/api/people/{{id}}/photo
+
+### Administrator status
+GET {{base}}/api/admin/status
+
+### Start first registration
+POST {{base}}/api/admin/passkey/register/options
+Content-Type: application/json
+
+{"deployKey":"{{deployKey}}"}
+
+### Verify first registration. Set credential to credential.toJSON() from the browser.
+POST {{base}}/api/admin/passkey/register/verify
+Content-Type: application/json
+
+{"challengeId":"{{challengeId}}","credential":{}}
+
+### Start login
+POST {{base}}/api/admin/passkey/login/options
+
+### Verify login. Use the challengeId and credential from the login ceremony.
+POST {{base}}/api/admin/passkey/login/verify
+Content-Type: application/json
+
+{"challengeId":"{{challengeId}}","credential":{}}
+
+### Start reset
+POST {{base}}/api/admin/passkey/reset/options
+Content-Type: application/json
+
+{"deployKey":"{{deployKey}}"}
+
+### Verify reset. Use the challengeId and credential from the reset ceremony.
+POST {{base}}/api/admin/passkey/reset/verify
+Content-Type: application/json
+
+{"challengeId":"{{challengeId}}","credential":{}}
+
+### Enable or replace the passcode
+PUT {{base}}/api/access/passcode
+Content-Type: application/json
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+{"passcode":"{{passcode}}"}
+
+### Unlock as a visitor
+POST {{base}}/api/access/unlock
+Content-Type: application/json
+
+{"passcode":"{{passcode}}"}
+
+### Disable the passcode
+DELETE {{base}}/api/access/passcode
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+### Create one person. Put your own portrait.jpg beside this file for the upload examples.
+POST {{base}}/api/people
+Content-Type: multipart/form-data; boundary=photoviewer-create
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+--photoviewer-create
+Content-Disposition: form-data; name="name"
+
+王小明
+--photoviewer-create
+Content-Disposition: form-data; name="englishName"
+
+Ryan
+--photoviewer-create
+Content-Disposition: form-data; name="gender"
+
+男
+--photoviewer-create
+Content-Disposition: form-data; name="grade"
+
+12
+--photoviewer-create
+Content-Disposition: form-data; name="birthDate"
+
+2008-04-15
+--photoviewer-create
+Content-Disposition: form-data; name="photo"; filename="portrait.jpg"
+Content-Type: image/jpeg
+
+< ./portrait.jpg
+--photoviewer-create--
+
+### Update details
+PUT {{base}}/api/people/{{id}}
+Content-Type: application/json
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+{"name":"王小明","englishName":"Ryan","gender":"男","grade":"12","birthDate":"2008-04-15"}
+
+### Replace the photo
+PUT {{base}}/api/people/{{id}}/photo
+Content-Type: multipart/form-data; boundary=photoviewer-replace
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+--photoviewer-replace
+Content-Disposition: form-data; name="photo"; filename="portrait.jpg"
+Content-Type: image/jpeg
+
+< ./portrait.jpg
+--photoviewer-replace--
+
+### ZIP import. Use a batch.zip made with the README layout.
+POST {{base}}/api/import/zip
+Content-Type: multipart/form-data; boundary=photoviewer-zip
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+--photoviewer-zip
+Content-Disposition: form-data; name="archive"; filename="batch.zip"
+Content-Type: application/zip
+
+< ./batch.zip
+--photoviewer-zip--
+
+### Folder import
+POST {{base}}/api/import/folder
+Content-Type: multipart/form-data; boundary=photoviewer-folder
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+--photoviewer-folder
+Content-Disposition: form-data; name="batch.json"; filename="batch.json"
+Content-Type: application/json
+
+{"people":[{"name":"王小明","englishName":"Ryan","gender":"男","grade":"12","birthDate":"2008-04-15","photoPath":"img/portrait.jpg"}]}
+--photoviewer-folder
+Content-Disposition: form-data; name="img/portrait.jpg"; filename="portrait.jpg"
+Content-Type: image/jpeg
+
+< ./portrait.jpg
+--photoviewer-folder--
+
+### Download all people and original photos in the batch import format
+GET {{base}}/api/export/zip
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+### Delete one person
+DELETE {{base}}/api/people/{{id}}
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+### Missing person returns 404 when authorized to view
+GET {{base}}/api/people/9999999
+
+### Logout
+POST {{base}}/api/admin/logout
+Cookie: PhotoViewer-Admin={{adminCookie}}

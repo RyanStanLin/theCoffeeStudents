@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "name": "auto",
+  "state": "present",
+  "deployBranch": "main",
+  "services": {
+    "web": {
+      "type": "web",
+      "build": {
+        "context": ".",
+        "dockerfile": "Dockerfile"
+      },
+      "port": 8080,
+      "domain": "peers.ryanl.in",
+      "health": {
+        "path": "/healthz",
+        "status": 200
+      },
+      "resources": {
+        "memoryMiB": 320,
+        "cpu": 0.75,
+        "pids": 128
+      },
+      "environment": {
+        "PHOTOVIEWER__ORIGIN": "https://peers.ryanl.in",
+        "PHOTOVIEWER__DATADIRECTORY": "/data",
+        "ASPNETCORE_TEMP": "/data"
+      },
+      "secretRefs": {
+        "PHOTOVIEWER__DEPLOYKEY": "PHOTOVIEWER_DEPLOY_KEY"
+      },
+      "volumes": [
+        {
+          "name": "viewer-data",
+          "target": "/data"
+        }
+      ]
+    }
+  }
+}

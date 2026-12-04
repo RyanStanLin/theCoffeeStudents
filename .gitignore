@@ -1,0 +1,10 @@
+/bin/
+/obj/
+/data/
+/web/node_modules/
+/wwwroot/
+.env
+.DS_Store
+*.user
+/.paas/
+/paas.secrets.json

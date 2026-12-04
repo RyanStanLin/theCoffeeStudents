@@ -1,0 +1,22 @@
+{
+  "name": "photoviewer-web",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "watch": "vite build --watch"
+  },
+  "dependencies": {
+    "@primer/octicons-react": "19.15.1",
+    "polyui": "https://github.com/RyanStanLin/PolyUI/releases/download/v20261204%2B2/polyui-0.1.0-build.20261204.2.tgz",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.6"
+  }
+}
