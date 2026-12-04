@@ -16,7 +16,7 @@ internal sealed record ProcessedPhoto(byte[] Original, string OriginalType, byte
 internal sealed class PhotoProcessor : IPhotoProcessor
 {
     private const long MaxPixels = 30_000_000;
-    private readonly SemaphoreSlim processingSlots = new(2);
+    private readonly SemaphoreSlim processingSlots = new(1);
 
     public async Task<ProcessedPhoto> ProcessAsync(Stream input, long length, CancellationToken ct)
     {
@@ -58,13 +58,14 @@ internal sealed class PhotoProcessor : IPhotoProcessor
         if (imageWidth <= 0 || imageHeight <= 0 || (long)imageWidth * imageHeight > MaxPixels)
             throw ApiError.TooLarge("Each photo may contain at most 30 million pixels.");
 
-        using var image = new SKBitmap(new SKImageInfo(imageWidth, imageHeight, SKColorType.Rgba8888, SKAlphaType.Premul));
-        if (codec.GetPixels(image.Info, image.GetPixels()) != SKCodecResult.Success)
-            throw ApiError.BadRequest("The photo is damaged or incomplete.");
-
         var scale = Math.Min(1d, ViewerSettings.PreviewSize / (double)Math.Max(imageWidth, imageHeight));
         var width = Math.Max(1, (int)Math.Round(imageWidth * scale));
         var height = Math.Max(1, (int)Math.Round(imageHeight * scale));
+        var decoded = codec.GetScaledDimensions((float)scale);
+        using var image = new SKBitmap(new SKImageInfo(decoded.Width, decoded.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        if (codec.GetPixels(image.Info, image.GetPixels()) != SKCodecResult.Success)
+            throw ApiError.BadRequest("The photo is damaged or incomplete.");
+
         using var resized = image.Resize(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul),
             new SKSamplingOptions(SKCubicResampler.Mitchell))
             ?? throw ApiError.BadRequest("The photo could not be resized.");

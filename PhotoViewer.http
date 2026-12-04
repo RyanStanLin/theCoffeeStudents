@@ -194,8 +194,16 @@ Content-Type: application/octet-stream
 
 < ./batch.zip
 
-### Finish the batch. Use the same ID to retry an interrupted completion.
+### Queue the batch for import. Use the same ID to retry an interrupted request.
 POST {{base}}/api/import/uploads/{{batchUploadId}}/complete
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+### Read the queued batch result
+GET {{base}}/api/import/uploads/{{batchUploadId}}/status
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+### Find the latest fully uploaded batch
+GET {{base}}/api/import/uploads/pending
 Cookie: PhotoViewer-Admin={{adminCookie}}
 
 ### Discard an unfinished upload

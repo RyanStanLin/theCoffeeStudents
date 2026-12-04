@@ -17,8 +17,13 @@ internal static class BatchUploadEndpoints
             .WithMetadata(new UploadLimit(BatchUploads.ChunkBytes))
             .ProducesProblem(400).ProducesProblem(404).ProducesProblem(409).ProducesProblem(413);
         uploads.MapPost("/{id:guid}/complete", Complete).WithName("CompleteBatchUpload")
-            .WithSummary("Validate and import the uploaded files as one batch.")
+            .WithSummary("Queue the uploaded files for import as one batch.")
             .ProducesProblem(400).ProducesProblem(404).ProducesProblem(409).ProducesProblem(413);
+        uploads.MapGet("/{id:guid}/status", Status).WithName("GetBatchUploadStatus")
+            .WithSummary("Read the result of an import or check if it is still pending.")
+            .ProducesProblem(400).ProducesProblem(404).ProducesProblem(413).ProducesProblem(415);
+        uploads.MapGet("/pending", Pending).WithName("GetPendingBatchUpload")
+            .WithSummary("Find the latest fully uploaded batch available to resume.");
         uploads.MapDelete("/{id:guid}", Cancel).WithName("CancelBatchUpload")
             .WithSummary("Discard staged files for an unfinished import.");
     }
@@ -35,11 +40,17 @@ internal static class BatchUploadEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Created<BatchResponse>> Complete(Guid id, IBatchUploads uploads, CancellationToken ct)
+    private static async Task<Accepted<BatchUploadStatus>> Complete(Guid id, IBatchUploads uploads, CancellationToken ct)
     {
-        var result = await uploads.CompleteAsync(id, ct);
-        return TypedResults.Created($"/api/people/{result.PersonIds[0]}", result);
+        await uploads.QueueAsync(id, ct);
+        return TypedResults.Accepted($"/api/import/uploads/{id}/status", new BatchUploadStatus(null));
     }
+
+    private static async Task<Ok<BatchUploadStatus>> Status(Guid id, IBatchUploads uploads, CancellationToken ct)
+        => TypedResults.Ok(await uploads.GetStatusAsync(id, ct));
+
+    private static async Task<Ok<PendingBatchUpload>> Pending(IBatchUploads uploads, CancellationToken ct)
+        => TypedResults.Ok(await uploads.GetPendingAsync(ct));
 
     private static async Task<NoContent> Cancel(Guid id, IBatchUploads uploads, CancellationToken ct)
     {

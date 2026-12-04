@@ -34,7 +34,21 @@ export async function finishBatchUpload(upload: BatchUpload, onProgress: (value:
     upload.sent = end;
     onProgress(Math.floor(end / upload.payload.size * 100));
   }
-  return retry(() => api<BatchResult>(endpoint + '/' + upload.id + '/complete', { method: 'POST' }));
+  return completeBatchUpload(upload.id);
+}
+
+export async function completeBatchUpload(id: string): Promise<BatchResult> {
+  const url = endpoint + '/' + id;
+  await retry(() => api<unknown>(url + '/complete', { method: 'POST' }));
+  for (;;) {
+    const { result } = await retry(() => api<{ result: BatchResult | null }>(url + '/status'));
+    if (result) return result;
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+}
+
+export function findPendingBatchUpload(signal: AbortSignal) {
+  return api<{ id: string | null }>(endpoint + '/pending', { signal });
 }
 
 export function cancelBatchUpload(upload: BatchUpload) {

@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileZipIcon, FileDirectoryIcon, UploadIcon } from '@primer/octicons-react';
 import { AutoLayout, Banner, Button, FormField, Heading, SegmentedControl, SmoothSurface, Text, TextInput } from 'polyui';
 import { ApiError, type BatchResult } from './api';
-import { cancelBatchUpload, finishBatchUpload, startBatchUpload, type BatchUpload } from './batch-upload';
+import {
+  cancelBatchUpload, completeBatchUpload, findPendingBatchUpload, finishBatchUpload, startBatchUpload, type BatchUpload,
+} from './batch-upload';
 import { useMutation } from './use-mutation';
 
 const modes = [
@@ -16,9 +18,27 @@ export function AdminImport({ onImported, onUnauthorized }: {
   const [mode, setMode] = useState('zip');
   const [result, setResult] = useState<BatchResult>();
   const [progress, setProgress] = useState(0);
+  const [pending, setPending] = useState<string | null>(null);
   const staged = useRef<BatchUpload>(null);
   const operation = useMutation(onUnauthorized);
   const folder = mode === 'folder';
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void findPendingBatchUpload(controller.signal).then(({ id }) => setPending(id), () => {});
+    return () => controller.abort();
+  }, []);
+
+  function resumePending(id: string) {
+    void operation.perform(async () => {
+      setResult(undefined);
+      setProgress(100);
+      const imported = await completeBatchUpload(id);
+      setPending(null);
+      setResult(imported);
+      onImported();
+    });
+  }
 
   function discardUpload() {
     const upload = staged.current;
@@ -36,6 +56,11 @@ export function AdminImport({ onImported, onUnauthorized }: {
           <Text as="p" color="secondary">
             每批最多 2,000 人。请在根目录放置 batch.json，并把清单引用的照片放在 img/ 下。清单和图片共限 512 MiB。
           </Text>
+          {pending && !staged.current && (
+            <Button type="button" variant="outline" disabled={operation.busy} onClick={() => resumePending(pending)}>
+              {operation.busy ? '正在导入' : '继续已上传的批次'}
+            </Button>
+          )}
           <SegmentedControl options={modes} value={mode} ariaLabel="导入方式" onChange={(next) => {
             if (operation.busy || next === mode) return;
             discardUpload();
@@ -56,6 +81,7 @@ export function AdminImport({ onImported, onUnauthorized }: {
                   staged.current = upload;
                   const imported = await finishBatchUpload(upload, setProgress);
                   staged.current = null;
+                  if (pending === upload.id) setPending(null);
                   setResult(imported);
                   form.reset();
                   onImported();
