@@ -33,7 +33,8 @@ jobs:
             -p 127.0.0.1:18080:8080 -e PHOTOVIEWER__ORIGIN=https://photoviewer.example \
             -e "PHOTOVIEWER__DEPLOYKEY=$deploy_key" photoviewer:ci
           base=http://127.0.0.1:18080
-          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 "$base/healthz" | jq -e '.status == "ok"'
+          curl -fsS --retry 15 --retry-all-errors --retry-delay 2 --max-time 3 --retry-max-time 30 \
+            "$base/healthz" | jq -e '.status == "ok"'
           curl -fsS "$base/" -o /tmp/photoviewer-ci.html
           asset=$(sed -n 's/.*src="\([^"]*\.js\)".*/\1/p' /tmp/photoviewer-ci.html)
           test -n "$asset"
