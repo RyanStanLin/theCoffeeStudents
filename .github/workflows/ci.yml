@@ -4,6 +4,7 @@ on:
   push:
     branches: ['**']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -50,7 +51,7 @@ jobs:
         run: docker logs photoviewer-ci
 
   invalidate_cache:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.is_template
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && !github.event.repository.is_template
     permissions: {contents: read, actions: read, id-token: write}
     uses: Deploy-ryanl-in/personal-paas/.github/workflows/operate.yml@472a450fa4a7f8caca1b8b7c2b451eb7758dc442
     with:
@@ -59,7 +60,7 @@ jobs:
 
   release:
     needs: [test, invalidate_cache]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.is_template
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && !github.event.repository.is_template
     permissions: {contents: read, packages: write, actions: read, id-token: write}
     uses: Deploy-ryanl-in/personal-paas/.github/workflows/release.yml@472a450fa4a7f8caca1b8b7c2b451eb7758dc442
     with:
