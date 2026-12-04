@@ -47,6 +47,7 @@ builder.Services.AddSingleton<AdministratorStore>();
 builder.Services.AddSingleton<IPhotoProcessor, PhotoProcessor>();
 builder.Services.AddScoped<IPeopleService, PeopleService>();
 builder.Services.AddScoped<IBatchImporter, BatchImporter>();
+builder.Services.AddScoped<IBatchUploads, BatchUploads>();
 builder.Services.AddScoped<IBatchExporter, BatchExporter>();
 builder.Services.AddScoped<IAccessService, AccessService>();
 builder.Services.AddScoped<IPasskeyService, PasskeyService>();
@@ -151,6 +152,7 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/healthz", (CancellationToken _) => TypedResults.Ok(new { status = "ok" }))
     .WithName("Health").WithSummary("Check that the service is running.").WithTags("Health");
 app.MapPeople();
+app.MapBatchUploads();
 app.MapAccess();
 app.MapFallbackToFile("/", "index.html");
 app.MapFallbackToFile("/admin", "index.html");

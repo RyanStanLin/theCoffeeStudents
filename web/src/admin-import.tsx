@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FileZipIcon, FileDirectoryIcon, UploadIcon } from '@primer/octicons-react';
 import { AutoLayout, Banner, Button, FormField, Heading, SegmentedControl, SmoothSurface, Text, TextInput } from 'polyui';
-import { api, type BatchResult } from './api';
+import { ApiError, type BatchResult } from './api';
+import { cancelBatchUpload, finishBatchUpload, startBatchUpload, type BatchUpload } from './batch-upload';
 import { useMutation } from './use-mutation';
 
 const modes = [
@@ -14,8 +15,17 @@ export function AdminImport({ onImported, onUnauthorized }: {
 }) {
   const [mode, setMode] = useState('zip');
   const [result, setResult] = useState<BatchResult>();
+  const [progress, setProgress] = useState(0);
+  const staged = useRef<BatchUpload>(null);
   const operation = useMutation(onUnauthorized);
   const folder = mode === 'folder';
+
+  function discardUpload() {
+    const upload = staged.current;
+    staged.current = null;
+    if (upload) void cancelBatchUpload(upload).catch(() => {});
+    setProgress(0);
+  }
 
   return (
     <AutoLayout as="section" aria-labelledby="batch-heading" direction="vertical" width="fill" maxWidth={680}
@@ -28,6 +38,7 @@ export function AdminImport({ onImported, onUnauthorized }: {
           </Text>
           <SegmentedControl options={modes} value={mode} ariaLabel="导入方式" onChange={(next) => {
             if (operation.busy || next === mode) return;
+            discardUpload();
             setResult(undefined);
             operation.clearError();
             setMode(next);
@@ -40,29 +51,30 @@ export function AdminImport({ onImported, onUnauthorized }: {
               if (!files?.length) return;
               void operation.perform(async () => {
                 setResult(undefined);
-                const data = new FormData();
-                if (folder) {
-                  for (const file of files) {
-                    const path = file.webkitRelativePath;
-                    if (!path.includes('/')) throw new Error('请选择包含 batch.json 的批次文件夹。');
-                    data.append(path.slice(path.indexOf('/') + 1), file);
+                try {
+                  const upload = staged.current ?? await startBatchUpload(files, folder);
+                  staged.current = upload;
+                  const imported = await finishBatchUpload(upload, setProgress);
+                  staged.current = null;
+                  setResult(imported);
+                  form.reset();
+                  onImported();
+                } catch (error) {
+                  if (error instanceof ApiError && [400, 404, 413, 415].includes(error.status)) {
+                    discardUpload();
                   }
-                } else {
-                  data.append('archive', files[0]);
+                  throw error;
                 }
-                const imported = await api<BatchResult>('/api/import/' + mode, { method: 'POST', body: data });
-                setResult(imported);
-                form.reset();
-                onImported();
               });
             }}>
             <FormField label={folder ? '选择批次文件夹' : '选择 ZIP 文件'} required>
-              {(field) => <TextInput {...field} name="upload" type="file" required disabled={operation.busy}
+              {(field) => <TextInput {...field} name="upload" type="file" required disabled={operation.busy} onChange={discardUpload}
                 accept={folder ? undefined : '.zip,application/zip'}
                 {...(folder ? { webkitdirectory: '', multiple: true } : {})} />}
             </FormField>
             <Button type="submit" size="lg" variant="primary" depth leadingVisual={UploadIcon} loading={operation.busy}
-              disabled={operation.busy}>开始导入</Button>
+              disabled={operation.busy}>{operation.busy ?
+                progress === 100 ? '正在导入' : '正在上传 ' + progress + '%' : staged.current ? '继续导入' : '开始导入'}</Button>
           </AutoLayout>
         </AutoLayout>
       </AutoLayout.Item>

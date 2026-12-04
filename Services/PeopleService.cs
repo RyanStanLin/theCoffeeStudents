@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using PhotoViewer.Storage;
 using PhotoViewer.Middleware;
@@ -15,7 +16,8 @@ internal interface IPeopleService
     Task<PersonResponse?> UpdateAsync(long id, PersonRequest request, CancellationToken ct);
     Task<PersonResponse?> ReplacePhotoAsync(long id, IFormFile photo, CancellationToken ct);
     Task<bool> DeleteAsync(long id, CancellationToken ct);
-    Task<BatchResponse> ImportAsync(IReadOnlyList<BatchEntry> entries, CancellationToken ct);
+    Task<BatchResponse> ImportAsync(IReadOnlyList<BatchEntry> entries, CancellationToken ct, Guid? uploadId = null);
+    Task<BatchResponse?> GetBatchResultAsync(Guid uploadId, CancellationToken ct);
 }
 
 internal sealed record PhotoFile(string Version, string ContentType, byte[] Bytes);
@@ -191,11 +193,20 @@ internal sealed class PeopleService(Database database, IPhotoProcessor photoProc
         return await delete.ExecuteNonQueryAsync(ct) != 0;
     }
 
-    public async Task<BatchResponse> ImportAsync(IReadOnlyList<BatchEntry> entries, CancellationToken ct)
+    public async Task<BatchResponse?> GetBatchResultAsync(Guid uploadId, CancellationToken ct)
+    {
+        await using var connection = await database.OpenAsync(ct);
+        return await GetBatchResultAsync(connection, null, uploadId, ct);
+    }
+
+    public async Task<BatchResponse> ImportAsync(IReadOnlyList<BatchEntry> entries, CancellationToken ct, Guid? uploadId = null)
     {
         // A batch uses one transaction so reads remain available and no row survives a failed import.
         await using var connection = await database.OpenAsync(ct);
         using var transaction = connection.BeginTransaction();
+        if (uploadId is { } id && await GetBatchResultAsync(connection, transaction, id, ct) is { } previous)
+            return previous;
+
         var ids = new List<long>(entries.Count);
         foreach (var entry in entries)
         {
@@ -220,8 +231,25 @@ internal sealed class PeopleService(Database database, IPhotoProcessor photoProc
             ids.Add(await InsertAsync(connection, transaction, entry.Person, photo, ct));
         }
 
+        var result = new BatchResponse(ids.Count, ids);
+        if (uploadId is { } completedId)
+        {
+            using var save = Database.Command(connection, "INSERT INTO batch_import_results VALUES ($id, $result);", transaction);
+            save.Parameters.AddWithValue("$id", completedId.ToString("N"));
+            save.Parameters.AddWithValue("$result", JsonSerializer.Serialize(result, BatchFormat.JsonOptions));
+            await save.ExecuteNonQueryAsync(ct);
+        }
         await transaction.CommitAsync(ct);
-        return new BatchResponse(ids.Count, ids);
+        return result;
+    }
+
+    private static async Task<BatchResponse?> GetBatchResultAsync(SqliteConnection connection,
+        SqliteTransaction? transaction, Guid uploadId, CancellationToken ct)
+    {
+        using var query = Database.Command(connection, "SELECT result FROM batch_import_results WHERE id = $id;", transaction);
+        query.Parameters.AddWithValue("$id", uploadId.ToString("N"));
+        return await query.ExecuteScalarAsync(ct) is string json
+            ? JsonSerializer.Deserialize<BatchResponse>(json, BatchFormat.JsonOptions) : null;
     }
 
     private static async Task<long> InsertAsync(SqliteConnection connection, SqliteTransaction transaction,

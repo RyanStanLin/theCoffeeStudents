@@ -94,6 +94,11 @@ internal sealed class Database(ViewerSettings settings)
             ) WITHOUT ROWID;
 
             CREATE INDEX IF NOT EXISTS passkey_challenge_expiry ON passkey_challenges(expires_at);
+
+            CREATE TABLE IF NOT EXISTS batch_import_results (
+                id TEXT PRIMARY KEY,
+                result TEXT NOT NULL
+            ) WITHOUT ROWID;
             """);
         await schema.ExecuteNonQueryAsync(ct);
     }

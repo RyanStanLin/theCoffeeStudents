@@ -88,6 +88,8 @@ img/
 
 批量接口会创建新记录并返回 `count` 和 `personIds`。同名记录可以共存，重复导入会新增记录。每批最多 2,000 人，清单和引用的图片合计最多 512 MiB，ZIP 文件最多 512 MiB，清单最多 2 MiB。任意人员资料或图片失败时整批回滚。
 
+管理端通过 `/api/import/uploads` 自动分块上传，兼容公网代理的单次请求限制。API 客户端可先提交 `format` 与按拼接顺序排列的 `parts`（每项包含 `name` 和 `length`），再按返回的 `chunkBytes` 切分文件字节。以从 0 开始的顺序发送 `PUT /api/import/uploads/{id}/chunks/{index}`，最后发送 `POST /api/import/uploads/{id}/complete`。重复请求同一个上传的完成接口会返回该批的原结果。
+
 在管理端的「批量导出」可下载 ZIP。单批导出的根目录包含 `batch.json` 和 `img/`，可直接用 ZIP 接口重新导入。资料超过单批上限时，导出会生成 `batch-0001/`、`batch-0002/` 等目录。解压后可用文件夹接口逐批导入，每个目录各有一份清单和对应原图。
 
 ## 管理员 Passkey

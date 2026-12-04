@@ -6,13 +6,13 @@ namespace PhotoViewer.Services;
 
 internal interface IBatchImporter
 {
-    Task<BatchResponse> ImportZipAsync(IFormFile archive, CancellationToken ct);
-    Task<BatchResponse> ImportFolderAsync(IFormFileCollection files, CancellationToken ct);
+    Task<BatchResponse> ImportZipAsync(IFormFile archive, CancellationToken ct, Guid? uploadId = null);
+    Task<BatchResponse> ImportFolderAsync(IFormFileCollection files, CancellationToken ct, Guid? uploadId = null);
 }
 
 internal sealed class BatchImporter(IPeopleService people) : IBatchImporter
 {
-    public async Task<BatchResponse> ImportZipAsync(IFormFile archive, CancellationToken ct)
+    public async Task<BatchResponse> ImportZipAsync(IFormFile archive, CancellationToken ct, Guid? uploadId = null)
     {
         if (archive.Length > ViewerSettings.MaxBatchBytes)
             throw ApiError.TooLarge($"The ZIP may be at most {ViewerSettings.MaxBatchMiB} MiB.");
@@ -42,7 +42,7 @@ internal sealed class BatchImporter(IPeopleService people) : IBatchImporter
             if (root is null)
                 throw ApiError.BadRequest("Place batch.json and img/ at the ZIP root or inside one top-level folder.");
 
-            return await ImportAsync(path => parts.GetValueOrDefault(root + path), ct);
+            return await ImportAsync(path => parts.GetValueOrDefault(root + path), ct, uploadId);
         }
         catch (InvalidDataException)
         {
@@ -54,7 +54,7 @@ internal sealed class BatchImporter(IPeopleService people) : IBatchImporter
         }
     }
 
-    public Task<BatchResponse> ImportFolderAsync(IFormFileCollection files, CancellationToken ct)
+    public Task<BatchResponse> ImportFolderAsync(IFormFileCollection files, CancellationToken ct, Guid? uploadId = null)
     {
         var parts = new Dictionary<string, BatchPart>(StringComparer.Ordinal);
         foreach (var file in files)
@@ -65,10 +65,10 @@ internal sealed class BatchImporter(IPeopleService people) : IBatchImporter
                 throw ApiError.BadRequest("The folder upload contains duplicate file paths.");
         }
 
-        return ImportAsync(path => parts.GetValueOrDefault(path), ct);
+        return ImportAsync(path => parts.GetValueOrDefault(path), ct, uploadId);
     }
 
-    private async Task<BatchResponse> ImportAsync(Func<string, BatchPart?> lookup, CancellationToken ct)
+    private async Task<BatchResponse> ImportAsync(Func<string, BatchPart?> lookup, CancellationToken ct, Guid? uploadId)
     {
         var manifest = lookup(BatchFormat.ManifestName) ?? throw ApiError.BadRequest("batch.json is missing.");
         if (manifest.Length > ViewerSettings.MaxManifestBytes)
@@ -115,10 +115,10 @@ internal sealed class BatchImporter(IPeopleService people) : IBatchImporter
             }
         }
 
-        return await people.ImportAsync(entries, ct);
+        return await people.ImportAsync(entries, ct, uploadId);
     }
 
-    private static bool IsPhotoPath(string path)
+    internal static bool IsPhotoPath(string path)
     {
         return path.StartsWith("img/", StringComparison.Ordinal) &&
                path.Length <= 512 &&

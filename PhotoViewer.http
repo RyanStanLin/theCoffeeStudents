@@ -177,6 +177,31 @@ Content-Type: image/jpeg
 GET {{base}}/api/export/zip
 Cookie: PhotoViewer-Admin={{adminCookie}}
 
+### Stage a ZIP for chunked import. Set archiveBytes to its exact length.
+@archiveBytes = 12345
+@batchUploadId = 00000000-0000-0000-0000-000000000000
+
+POST {{base}}/api/import/uploads
+Cookie: PhotoViewer-Admin={{adminCookie}}
+Content-Type: application/json
+
+{"format":"zip","parts":[{"name":"archive","length":{{archiveBytes}}}]}
+
+### Upload the first chunk. Use a ZIP smaller than 8 MiB for this one-chunk example.
+PUT {{base}}/api/import/uploads/{{batchUploadId}}/chunks/0
+Cookie: PhotoViewer-Admin={{adminCookie}}
+Content-Type: application/octet-stream
+
+< ./batch.zip
+
+### Finish the batch. Use the same ID to retry an interrupted completion.
+POST {{base}}/api/import/uploads/{{batchUploadId}}/complete
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
+### Discard an unfinished upload
+DELETE {{base}}/api/import/uploads/{{batchUploadId}}
+Cookie: PhotoViewer-Admin={{adminCookie}}
+
 ### Delete one person
 DELETE {{base}}/api/people/{{id}}
 Cookie: PhotoViewer-Admin={{adminCookie}}
