@@ -5,6 +5,8 @@
 - 推送到 `main` 后，GitHub Actions 验证 Linux 容器，按提交发布 GHCR 镜像，并通过 GitHub OIDC 部署。其他分支和 Pull Request 运行容器检查。
 - `web` 服务运行于 8080 端口。健康检查应返回 HTTP 200 和 `{"status":"ok"}`。[健康检查](https://peers.ryanl.in/healthz)
 
+首次成功发布的提交为 `fd7b40f`。已通过公网验证首页、管理页、前端资源、空库查询和预测接口。[首次部署记录](https://github.com/RyanStanLin/theCoffeeStudents/actions/runs/47328518635)
+
 ## 配置与首次登录
 
 | 变量 | 用途 |
@@ -21,6 +23,8 @@
 ## 更新、备份与恢复
 
 应用使用 `viewer-data` 命名卷保存 `viewer.sqlite`、SQLite WAL 和 `key-ring/`。升级时旧、新容器短暂共用卷，SQLite 表结构改动需要兼容两版，并在升级前备份。卷名保持稳定，换卷名会启动另一份空库。
+
+每个 Web 容器预留 320 MiB。滚动更新期间，当前容器和候选容器同时计入平台预算。平台拒绝候选部署时，当前发布继续提供服务。
 
 仓库 Actions 的 **PaaS operations** 提供以下操作。
 
